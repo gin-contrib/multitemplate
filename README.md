@@ -115,3 +115,11 @@ func loadTemplates(templatesDir string) multitemplate.Renderer {
   return r
 }
 ```
+
+### Embed templates with multiple layouts
+
+The [multibase example](example/multibase) embeds its templates with
+`//go:embed templates`. It uses `fs.Glob` to find pages in the embedded
+filesystem and `AddFromFS` to register each page with its own layout. Build
+the example with `go build ./example/multibase` to produce a binary that can
+run outside the source directory.
