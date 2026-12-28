@@ -1,18 +1,29 @@
 package main
 
 import (
+	"embed"
+	"io/fs"
 	"log"
-	"path/filepath"
-	"slices"
+	"path"
 
 	"github.com/gin-contrib/multitemplate"
 
 	"github.com/gin-gonic/gin"
 )
 
+//go:embed templates
+var templates embed.FS
+
 func main() {
+	router := newRouter()
+	if err := router.Run(":8080"); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func newRouter() *gin.Engine {
 	router := gin.Default()
-	router.HTMLRender = loadTemplates("./templates")
+	router.HTMLRender = loadTemplates(templates)
 	router.GET("/admin", func(c *gin.Context) {
 		c.HTML(200, "admin.html", gin.H{
 			"title": "Welcome!",
@@ -24,46 +35,27 @@ func main() {
 		})
 	})
 
-	if err := router.Run(":8080"); err != nil {
-		log.Fatal(err)
-	}
+	return router
 }
 
-func loadTemplates(templatesDir string) multitemplate.Renderer {
+func loadTemplates(templatesFS fs.FS) multitemplate.Renderer {
 	r := multitemplate.NewRenderer()
-
-	articleLayouts, err := filepath.Glob(templatesDir + "/layouts/article-base.html")
-	if err != nil {
-		panic(err.Error())
+	groups := []struct {
+		layout  string
+		pattern string
+	}{
+		{"templates/layouts/article-base.html", "templates/articles/*.html"},
+		{"templates/layouts/admin-base.html", "templates/admins/*.html"},
 	}
-
-	articles, err := filepath.Glob(templatesDir + "/articles/*.html")
-	if err != nil {
-		panic(err.Error())
-	}
-
-	// Generate our templates map from our articleLayouts/ and articles/ directories
-	for _, article := range articles {
-		layoutCopy := slices.Clone(articleLayouts)
-		layoutCopy = append(layoutCopy, article)
-		r.AddFromFiles(filepath.Base(article), layoutCopy...)
-	}
-
-	adminLayouts, err := filepath.Glob(templatesDir + "/layouts/admin-base.html")
-	if err != nil {
-		panic(err.Error())
-	}
-
-	admins, err := filepath.Glob(templatesDir + "/admins/*.html")
-	if err != nil {
-		panic(err.Error())
-	}
-
-	// Generate our templates map from our adminLayouts/ and admins/ directories
-	for _, admin := range admins {
-		layoutCopy := slices.Clone(adminLayouts)
-		layoutCopy = append(layoutCopy, admin)
-		r.AddFromFiles(filepath.Base(admin), layoutCopy...)
+	for _, group := range groups {
+		pages, err := fs.Glob(templatesFS, group.pattern)
+		if err != nil {
+			panic(err)
+		}
+		for _, page := range pages {
+			// Parse each page with its layout so shared template names stay separate.
+			r.AddFromFS(path.Base(page), templatesFS, group.layout, page)
+		}
 	}
 	return r
 }
